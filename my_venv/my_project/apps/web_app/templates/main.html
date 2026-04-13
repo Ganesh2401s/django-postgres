@@ -1,0 +1,29 @@
+{% load static tailwind_tags %}
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta http-equiv="X-UA-Compatible" content="ie=edge" />
+    {% tailwind_css %}
+    <title>
+      {% block title %}
+
+      {% endblock %}
+    </title>
+  </head>
+  <body>
+    <div class="flex flex-col bg-blue-100  min-h-screen justify-center items-center relative">
+      <nav class="w-[95%] mx-auto flex justify-between absolute top-5">
+        <a href="/" class="ring hover:shadow-md hover:scale-[102%] transition-all duration-300 px-5 py-3 font-bold">Django+Postgres</a>
+        <div class="flex gap-5">
+          <a href="/admin" class="ring hover:shadow-md hover:scale-[102%] transition-all duration-300 px-5 py-3 font-bold">Go to Admin Page</a>
+          <a href="/student" class="ring hover:shadow-md hover:scale-[102%] transition-all duration-300 px-5 py-3 font-bold">Go to student page</a>
+        </div>
+      </nav>
+      {% block content %}
+
+      {% endblock %}
+    </div>
+  </body>
+</html>

@@ -1,0 +1,12 @@
+{
+    "python.analysis.extraPaths": [
+        "./my_venv/my_project"
+    ],
+     "tailwindCSS.includeLanguages": {
+    "django-html": "html"
+  },
+  "files.associations": {
+    "**/*.html": "django-html"
+  },
+   "tailwindCSS.experimental.configFile": "theme/static_src/tailwind.config.js"
+}
