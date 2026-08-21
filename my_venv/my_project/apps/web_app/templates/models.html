@@ -55,10 +55,10 @@
             <td class="px-6 py-4">
               <span class="text-base font-extrabold text-emerald-400">{{ m.accuracy }}%</span>
             </td>
-            <td class="px-6 py-4 font-mono text-xs">
+            <td class="px-6 py-4 font-mono text-xs text-indigo-300 font-semibold">
               {{ m.report.macro_avg.f1_score|default:"--" }}
             </td>
-            <td class="px-6 py-4 font-mono text-xs">
+            <td class="px-6 py-4 font-mono text-xs text-cyan-300 font-semibold">
               {{ m.report.weighted_avg.f1_score|default:"--" }}
             </td>
           </tr>
@@ -100,21 +100,21 @@
             <tbody class="divide-y divide-slate-800 text-slate-300">
               <tr>
                 <td class="py-1.5 font-bold text-emerald-400">Class H</td>
-                <td class="py-1.5">{{ m.report.H.precision|default:"0.0"|floatformat:2 }}</td>
-                <td class="py-1.5">{{ m.report.H.recall|default:"0.0"|floatformat:2 }}</td>
-                <td class="py-1.5 font-semibold text-white">{{ m.report.H.f1_score|default:"0.0"|floatformat:2 }}</td>
+                <td class="py-1.5">{{ m.report.H.precision|default:"0.00" }}</td>
+                <td class="py-1.5">{{ m.report.H.recall|default:"0.00" }}</td>
+                <td class="py-1.5 font-semibold text-white">{{ m.report.H.f1_score|default:"0.00" }}</td>
               </tr>
               <tr>
                 <td class="py-1.5 font-bold text-amber-400">Class M</td>
-                <td class="py-1.5">{{ m.report.M.precision|default:"0.0"|floatformat:2 }}</td>
-                <td class="py-1.5">{{ m.report.M.recall|default:"0.0"|floatformat:2 }}</td>
-                <td class="py-1.5 font-semibold text-white">{{ m.report.M.f1_score|default:"0.0"|floatformat:2 }}</td>
+                <td class="py-1.5">{{ m.report.M.precision|default:"0.00" }}</td>
+                <td class="py-1.5">{{ m.report.M.recall|default:"0.00" }}</td>
+                <td class="py-1.5 font-semibold text-white">{{ m.report.M.f1_score|default:"0.00" }}</td>
               </tr>
               <tr>
                 <td class="py-1.5 font-bold text-rose-400">Class L</td>
-                <td class="py-1.5">{{ m.report.L.precision|default:"0.0"|floatformat:2 }}</td>
-                <td class="py-1.5">{{ m.report.L.recall|default:"0.0"|floatformat:2 }}</td>
-                <td class="py-1.5 font-semibold text-white">{{ m.report.L.f1_score|default:"0.0"|floatformat:2 }}</td>
+                <td class="py-1.5">{{ m.report.L.precision|default:"0.00" }}</td>
+                <td class="py-1.5">{{ m.report.L.recall|default:"0.00" }}</td>
+                <td class="py-1.5 font-semibold text-white">{{ m.report.L.f1_score|default:"0.00" }}</td>
               </tr>
             </tbody>
           </table>

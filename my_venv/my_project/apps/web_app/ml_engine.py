@@ -1,5 +1,8 @@
 import io
 import base64
+import os
+import shutil
+import threading
 from pathlib import Path
 import warnings
 import numpy as np
@@ -13,14 +16,12 @@ from sklearn.tree import DecisionTreeClassifier
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.linear_model import Perceptron, LogisticRegression
 from sklearn.neural_network import MLPClassifier
-from sklearn.metrics import classification_report, accuracy_score, confusion_matrix
+from sklearn.metrics import classification_report, accuracy_score
 
 warnings.filterwarnings('ignore')
 
-# Set Seaborn styling
-sb.set_theme(style="whitegrid", palette="muted")
-plt.rcParams['font.sans-serif'] = 'DejaVu Sans'
-
+# Thread lock for model training / caching safety
+_LOCK = threading.Lock()
 _MODELS_CACHE = None
 _DATASET_CACHE = None
 
@@ -42,36 +43,47 @@ CLASS_COLOR_MAP = {
 }
 
 def get_data_filepath() -> Path:
-    """Finds the dataset file (AI-data.csv or AI-Data.csv) in the project directory."""
+    """Finds the dataset file (AI-data.csv or AI-Data.csv) across multiple possible paths."""
     base_dir = Path(__file__).resolve().parent.parent.parent
+    possible_dirs = [
+        base_dir,
+        base_dir / "my_project",
+        base_dir.parent,
+        Path.cwd(),
+        Path(__file__).resolve().parent,
+    ]
     possible_names = ["AI-data.csv", "AI-Data.csv", "ai-data.csv"]
-    for name in possible_names:
-        p = base_dir / name
-        if p.exists():
-            return p
-        p_sub = base_dir / "my_project" / name
-        if p_sub.exists():
-            return p_sub
-    # Fallback to local dir
+    
+    for d in possible_dirs:
+        for name in possible_names:
+            candidate = d / name
+            if candidate.exists() and candidate.is_file():
+                return candidate
+                
+    # Fallback to local file in apps/web_app
     return Path(__file__).resolve().parent / "AI-data.csv"
 
 def load_dataset() -> pd.DataFrame:
-    """Loads raw dataset."""
+    """Loads raw dataset safely."""
     global _DATASET_CACHE
-    filepath = get_data_filepath()
-    if not filepath.exists():
-        raise FileNotFoundError(f"Dataset file not found at {filepath}")
-    _DATASET_CACHE = pd.read_csv(filepath)
-    return _DATASET_CACHE.copy()
+    with _LOCK:
+        if _DATASET_CACHE is not None:
+            return _DATASET_CACHE.copy()
+            
+        filepath = get_data_filepath()
+        if not filepath.exists():
+            raise FileNotFoundError(f"Dataset file not found at {filepath}")
+        _DATASET_CACHE = pd.read_csv(filepath)
+        return _DATASET_CACHE.copy()
 
 def get_dataset_summary():
     """Returns summary statistics and high-level dataset metrics."""
     df = load_dataset()
     total_students = len(df)
-    class_counts = df['Class'].value_counts().to_dict()
+    class_counts = df['Class'].value_counts().to_dict() if 'Class' in df.columns else {}
     gender_counts = df['gender'].value_counts().to_dict() if 'gender' in df.columns else {}
-    stages = df['StageID'].unique().tolist() if 'StageID' in df.columns else []
-    topics = df['Topic'].unique().tolist() if 'Topic' in df.columns else []
+    stages = df['StageID'].dropna().unique().tolist() if 'StageID' in df.columns else []
+    topics = df['Topic'].dropna().unique().tolist() if 'Topic' in df.columns else []
     
     avg_raised = round(float(df['raisedhands'].mean()), 1) if 'raisedhands' in df.columns else 0
     avg_resources = round(float(df['VisITedResources'].mean()), 1) if 'VisITedResources' in df.columns else 0
@@ -97,6 +109,24 @@ def get_dataset_summary():
         "low_count": low_count,
     }
 
+def format_report_for_template(report_dict):
+    """
+    Sanitizes classification_report dictionary so keys like 'macro avg', 'weighted avg',
+    and 'f1-score' are accessible in Django template syntax (e.g. macro_avg.f1_score).
+    """
+    formatted = {}
+    for key, val in report_dict.items():
+        clean_key = str(key).replace(" ", "_").replace("-", "_")
+        if isinstance(val, dict):
+            clean_val = {}
+            for k2, v2 in val.items():
+                clean_k2 = str(k2).replace("-", "_").replace(" ", "_")
+                clean_val[clean_k2] = round(v2, 2) if isinstance(v2, float) else v2
+            formatted[clean_key] = clean_val
+        else:
+            formatted[clean_key] = round(val, 2) if isinstance(val, float) else val
+    return formatted
+
 def train_models(force_retrain=False):
     """
     Trains 5 machine learning models according to student_analysis.py:
@@ -107,141 +137,135 @@ def train_models(force_retrain=False):
     5. MLP Classifier (Neural Network)
     """
     global _MODELS_CACHE
-    if _MODELS_CACHE is not None and not force_retrain:
-        return _MODELS_CACHE
+    with _LOCK:
+        if _MODELS_CACHE is not None and not force_retrain:
+            return _MODELS_CACHE
 
-    df = load_dataset()
-    
-    # Feature columns used in student_analysis.py logic
-    # In student_analysis.py:
-    # Dropped: gender, StageID, GradeID, NationalITy, PlaceofBirth, SectionID, Topic, Semester,
-    #          Relation, ParentschoolSatisfaction, ParentAnsweringSurvey, AnnouncementsView
-    # Remaining 4 core numeric/encoded features: raisedhands, VisITedResources, Discussion, StudentAbsenceDays
-    # Target: Class (H, M, L)
-    
-    df_clean = df.copy()
-    
-    # Drop irrelevant columns for core model training as in base script
-    cols_to_drop = [
-        "gender", "StageID", "GradeID", "NationalITy", "PlaceofBirth",
-        "SectionID", "Topic", "Semester", "Relation",
-        "ParentschoolSatisfaction", "ParentAnsweringSurvey", "AnnouncementsView"
-    ]
-    for col in cols_to_drop:
-        if col in df_clean.columns:
-            df_clean = df_clean.drop(col, axis=1)
+        df = load_dataset()
+        df_clean = df.copy()
+        
+        # Drop irrelevant columns as in student_analysis.py
+        cols_to_drop = [
+            "gender", "StageID", "GradeID", "NationalITy", "PlaceofBirth",
+            "SectionID", "Topic", "Semester", "Relation",
+            "ParentschoolSatisfaction", "ParentAnsweringSurvey", "AnnouncementsView"
+        ]
+        for col in cols_to_drop:
+            if col in df_clean.columns:
+                df_clean = df_clean.drop(col, axis=1)
 
-    # Encode categorical features like StudentAbsenceDays and Class
-    label_encoders = {}
-    for column in df_clean.columns:
-        if not pd.api.types.is_numeric_dtype(df_clean[column]):
-            le = LabelEncoder()
-            df_clean[column] = le.fit_transform(df_clean[column].astype(str))
-            label_encoders[column] = le
+        # Encode categorical features like StudentAbsenceDays and Class across all pandas versions
+        label_encoders = {}
+        for column in df_clean.columns:
+            if not pd.api.types.is_numeric_dtype(df_clean[column]):
+                le = LabelEncoder()
+                df_clean[column] = le.fit_transform(df_clean[column].astype(str))
+                label_encoders[column] = le
 
-    # Split train/test (70/30)
-    ind = int(len(df_clean) * 0.70)
-    feats = np.asarray(df_clean.values[:, 0:4], dtype=np.float64)  # raisedhands, VisITedResources, Discussion, StudentAbsenceDays
-    lbls = np.asarray(df_clean.values[:, 4], dtype=np.int64)        # Class (encoded)
+        # Split train/test (70/30)
+        ind = int(len(df_clean) * 0.70)
+        feats = np.asarray(df_clean.values[:, 0:4], dtype=np.float64)  # raisedhands, VisITedResources, Discussion, StudentAbsenceDays
+        lbls = np.asarray(df_clean.values[:, 4], dtype=np.int64)        # Class (encoded)
 
-    # Shuffle with fixed seed for reproducibility
-    np.random.seed(42)
-    indices = np.random.permutation(len(feats))
-    feats = feats[indices]
-    lbls = lbls[indices]
+        # Shuffle with fixed seed for reproducibility
+        np.random.seed(42)
+        indices = np.random.permutation(len(feats))
+        feats = feats[indices]
+        lbls = lbls[indices]
 
-    feats_train = feats[0:ind]
-    feats_test = feats[ind:]
-    lbls_train = lbls[0:ind]
-    lbls_test = lbls[ind:]
+        feats_train = feats[0:ind]
+        feats_test = feats[ind:]
+        lbls_train = lbls[0:ind]
+        lbls_test = lbls[ind:]
 
-    # 1. Decision Tree
-    model_dt = DecisionTreeClassifier(random_state=42)
-    model_dt.fit(feats_train, lbls_train)
-    pred_dt = model_dt.predict(feats_test)
-    acc_dt = accuracy_score(lbls_test, pred_dt)
+        # 1. Decision Tree
+        model_dt = DecisionTreeClassifier(random_state=42)
+        model_dt.fit(feats_train, lbls_train)
+        pred_dt = model_dt.predict(feats_test)
+        acc_dt = accuracy_score(lbls_test, pred_dt)
 
-    # 2. Random Forest
-    model_rf = RandomForestClassifier(n_estimators=100, random_state=42)
-    model_rf.fit(feats_train, lbls_train)
-    pred_rf = model_rf.predict(feats_test)
-    acc_rf = accuracy_score(lbls_test, pred_rf)
+        # 2. Random Forest
+        model_rf = RandomForestClassifier(n_estimators=100, random_state=42)
+        model_rf.fit(feats_train, lbls_train)
+        pred_rf = model_rf.predict(feats_test)
+        acc_rf = accuracy_score(lbls_test, pred_rf)
 
-    # 3. Perceptron
-    model_pc = Perceptron(random_state=42)
-    model_pc.fit(feats_train, lbls_train)
-    pred_pc = model_pc.predict(feats_test)
-    acc_pc = accuracy_score(lbls_test, pred_pc)
+        # 3. Perceptron
+        model_pc = Perceptron(random_state=42)
+        model_pc.fit(feats_train, lbls_train)
+        pred_pc = model_pc.predict(feats_test)
+        acc_pc = accuracy_score(lbls_test, pred_pc)
 
-    # 4. Logistic Regression
-    model_lr = LogisticRegression(max_iter=1000, random_state=42)
-    model_lr.fit(feats_train, lbls_train)
-    pred_lr = model_lr.predict(feats_test)
-    acc_lr = accuracy_score(lbls_test, pred_lr)
+        # 4. Logistic Regression
+        model_lr = LogisticRegression(max_iter=1000, random_state=42)
+        model_lr.fit(feats_train, lbls_train)
+        pred_lr = model_lr.predict(feats_test)
+        acc_lr = accuracy_score(lbls_test, pred_lr)
 
-    # 5. MLP Neural Network
-    model_nn = MLPClassifier(activation="logistic", max_iter=1000, random_state=42)
-    model_nn.fit(feats_train, lbls_train)
-    pred_nn = model_nn.predict(feats_test)
-    acc_nn = accuracy_score(lbls_test, pred_nn)
+        # 5. MLP Neural Network
+        model_nn = MLPClassifier(activation="logistic", max_iter=1000, random_state=42)
+        model_nn.fit(feats_train, lbls_train)
+        pred_nn = model_nn.predict(feats_test)
+        acc_nn = accuracy_score(lbls_test, pred_nn)
 
-    # Get class names from encoder if available
-    class_le = label_encoders.get('Class')
-    target_names = [str(cls) for cls in class_le.classes_] if class_le else ['H', 'M', 'L']
+        # Get class names from encoder
+        class_le = label_encoders.get('Class')
+        unique_labels = sorted(list(set(lbls)))
+        target_names = [str(class_le.classes_[i]) for i in unique_labels] if class_le else ['H', 'M', 'L']
 
-    report_dt = classification_report(lbls_test, pred_dt, target_names=target_names, output_dict=True, zero_division=0)
-    report_rf = classification_report(lbls_test, pred_rf, target_names=target_names, output_dict=True, zero_division=0)
-    report_pc = classification_report(lbls_test, pred_pc, target_names=target_names, output_dict=True, zero_division=0)
-    report_lr = classification_report(lbls_test, pred_lr, target_names=target_names, output_dict=True, zero_division=0)
-    report_nn = classification_report(lbls_test, pred_nn, target_names=target_names, output_dict=True, zero_division=0)
+        report_dt = format_report_for_template(classification_report(lbls_test, pred_dt, labels=unique_labels, target_names=target_names, output_dict=True, zero_division=0))
+        report_rf = format_report_for_template(classification_report(lbls_test, pred_rf, labels=unique_labels, target_names=target_names, output_dict=True, zero_division=0))
+        report_pc = format_report_for_template(classification_report(lbls_test, pred_pc, labels=unique_labels, target_names=target_names, output_dict=True, zero_division=0))
+        report_lr = format_report_for_template(classification_report(lbls_test, pred_lr, labels=unique_labels, target_names=target_names, output_dict=True, zero_division=0))
+        report_nn = format_report_for_template(classification_report(lbls_test, pred_nn, labels=unique_labels, target_names=target_names, output_dict=True, zero_division=0))
 
-    models_dict = {
-        "dt": {
-            "name": "Decision Tree Classifier",
-            "model": model_dt,
-            "accuracy": round(acc_dt * 100, 2),
-            "report": report_dt,
-            "badge": "Tree-based"
-        },
-        "rf": {
-            "name": "Random Forest Classifier",
-            "model": model_rf,
-            "accuracy": round(acc_rf * 100, 2),
-            "report": report_rf,
-            "badge": "Ensemble (Top Performer)"
-        },
-        "pc": {
-            "name": "Linear Perceptron",
-            "model": model_pc,
-            "accuracy": round(acc_pc * 100, 2),
-            "report": report_pc,
-            "badge": "Linear Model"
-        },
-        "lr": {
-            "name": "Logistic Regression",
-            "model": model_lr,
-            "accuracy": round(acc_lr * 100, 2),
-            "report": report_lr,
-            "badge": "Probabilistic Linear"
-        },
-        "nn": {
-            "name": "Neural Network (MLP Classifier)",
-            "model": model_nn,
-            "accuracy": round(acc_nn * 100, 2),
-            "report": report_nn,
-            "badge": "Deep Learning"
+        models_dict = {
+            "dt": {
+                "name": "Decision Tree Classifier",
+                "model": model_dt,
+                "accuracy": round(acc_dt * 100, 2),
+                "report": report_dt,
+                "badge": "Tree-based"
+            },
+            "rf": {
+                "name": "Random Forest Classifier",
+                "model": model_rf,
+                "accuracy": round(acc_rf * 100, 2),
+                "report": report_rf,
+                "badge": "Ensemble (Top Performer)"
+            },
+            "pc": {
+                "name": "Linear Perceptron",
+                "model": model_pc,
+                "accuracy": round(acc_pc * 100, 2),
+                "report": report_pc,
+                "badge": "Linear Model"
+            },
+            "lr": {
+                "name": "Logistic Regression",
+                "model": model_lr,
+                "accuracy": round(acc_lr * 100, 2),
+                "report": report_lr,
+                "badge": "Probabilistic Linear"
+            },
+            "nn": {
+                "name": "Neural Network (MLP Classifier)",
+                "model": model_nn,
+                "accuracy": round(acc_nn * 100, 2),
+                "report": report_nn,
+                "badge": "Deep Learning"
+            }
         }
-    }
 
-    _MODELS_CACHE = {
-        "models": models_dict,
-        "label_encoders": label_encoders,
-        "target_names": target_names,
-        "test_size": len(feats_test),
-        "train_size": len(feats_train),
-    }
+        _MODELS_CACHE = {
+            "models": models_dict,
+            "label_encoders": label_encoders,
+            "target_names": target_names,
+            "test_size": len(feats_test),
+            "train_size": len(feats_train),
+        }
 
-    return _MODELS_CACHE
+        return _MODELS_CACHE
 
 def decode_prediction(pred_val, class_le=None):
     """Maps encoded class prediction to High (H), Medium (M), Low (L)."""
@@ -250,7 +274,6 @@ def decode_prediction(pred_val, class_le=None):
             return str(class_le.inverse_transform([int(pred_val)])[0])
         except Exception:
             pass
-    # Fallback to standard 0:H, 1:M, 2:L mapping from LabelEncoder sorting
     mapping = {0: "H", 1: "M", 2: "L"}
     return mapping.get(int(pred_val), str(pred_val))
 
@@ -264,16 +287,22 @@ def predict_single_student(raised_hands: int, visited_resources: int, discussion
     class_le = cache["label_encoders"].get("Class")
     absence_le = cache["label_encoders"].get("StudentAbsenceDays")
 
-    # Encode absence days
+    # Encode absence days safely
+    absence_str = str(absence_days).strip()
     if absence_le is not None:
         try:
-            absc_encoded = absence_le.transform([absence_days])[0]
+            absc_encoded = float(absence_le.transform([absence_str])[0])
         except Exception:
-            absc_encoded = 1 if absence_days.lower() in ["under-7", "under 7", "1", "true"] else 0
+            absc_encoded = 1.0 if absence_str.lower() in ["under-7", "under 7", "1", "true"] else 0.0
     else:
-        absc_encoded = 1 if absence_days.lower() in ["under-7", "under 7", "1", "true"] else 0
+        absc_encoded = 1.0 if absence_str.lower() in ["under-7", "under 7", "1", "true"] else 0.0
 
-    input_arr = np.array([[int(raised_hands), int(visited_resources), int(discussions), absc_encoded]])
+    # Clamp numeric values to valid [0, 100] range
+    r_h = float(max(0, min(100, int(raised_hands))))
+    v_r = float(max(0, min(100, int(visited_resources))))
+    d_c = float(max(0, min(100, int(discussions))))
+
+    input_arr = np.array([[r_h, v_r, d_c, absc_encoded]], dtype=np.float64)
 
     results = {}
     votes = {"H": 0, "M": 0, "L": 0}
@@ -324,10 +353,10 @@ def predict_single_student(raised_hands: int, visited_resources: int, discussion
 
     return {
         "inputs": {
-            "raised_hands": raised_hands,
-            "visited_resources": visited_resources,
-            "discussions": discussions,
-            "absence_days": absence_days
+            "raised_hands": int(r_h),
+            "visited_resources": int(v_r),
+            "discussions": int(d_c),
+            "absence_days": absence_str
         },
         "consensus": consensus,
         "agreement_percent": int(agreement_percent),
@@ -341,86 +370,88 @@ def predict_single_student(raised_hands: int, visited_resources: int, discussion
 def generate_eda_chart(chart_type: str) -> str:
     """
     Generates high-resolution Seaborn plot according to the 9 visual graph types in student_analysis.py.
-    Returns base64 data URI string.
+    Thread-safe and leak-free. Returns base64 data URI string.
     """
     df = load_dataset()
-    plt.figure(figsize=(10, 5.5), dpi=120)
+    
+    # Thread-safe explicit figure and axes creation
+    fig, ax = plt.subplots(figsize=(10, 5.5), dpi=120)
     
     palette = {"L": "#EF4444", "M": "#F59E0B", "H": "#10B981"}
     hue_order = ['L', 'M', 'H']
 
     if chart_type == "class_count":
-        ax = sb.countplot(x='Class', data=df, order=['L', 'M', 'H'], palette=palette)
-        plt.title("Student Marks Class Distribution (Count)", fontsize=14, fontweight="bold", pad=15)
-        plt.xlabel("Academic Performance Class (L: Low, M: Medium, H: High)", fontsize=11, labelpad=10)
-        plt.ylabel("Number of Students", fontsize=11, labelpad=10)
+        sb.countplot(x='Class', data=df, order=['L', 'M', 'H'], palette=palette, ax=ax)
+        ax.set_title("Student Marks Class Distribution (Count)", fontsize=14, fontweight="bold", pad=15)
+        ax.set_xlabel("Academic Performance Class (L: Low, M: Medium, H: High)", fontsize=11, labelpad=10)
+        ax.set_ylabel("Number of Students", fontsize=11, labelpad=10)
 
     elif chart_type == "semester":
-        ax = sb.countplot(x='Semester', hue='Class', data=df, hue_order=hue_order, palette=palette)
-        plt.title("Performance Class Distribution by Semester (First vs Second)", fontsize=14, fontweight="bold", pad=15)
-        plt.xlabel("Semester (F: Fall / First, S: Spring / Second)", fontsize=11, labelpad=10)
-        plt.ylabel("Student Count", fontsize=11, labelpad=10)
+        sb.countplot(x='Semester', hue='Class', data=df, hue_order=hue_order, palette=palette, ax=ax)
+        ax.set_title("Performance Class Distribution by Semester (First vs Second)", fontsize=14, fontweight="bold", pad=15)
+        ax.set_xlabel("Semester (F: Fall / First, S: Spring / Second)", fontsize=11, labelpad=10)
+        ax.set_ylabel("Student Count", fontsize=11, labelpad=10)
 
     elif chart_type == "gender":
-        ax = sb.countplot(x='gender', hue='Class', data=df, order=['M', 'F'], hue_order=hue_order, palette=palette)
-        plt.title("Performance Class Distribution by Gender", fontsize=14, fontweight="bold", pad=15)
-        plt.xlabel("Gender (M: Male, F: Female)", fontsize=11, labelpad=10)
-        plt.ylabel("Student Count", fontsize=11, labelpad=10)
+        sb.countplot(x='gender', hue='Class', data=df, order=['M', 'F'], hue_order=hue_order, palette=palette, ax=ax)
+        ax.set_title("Performance Class Distribution by Gender", fontsize=14, fontweight="bold", pad=15)
+        ax.set_xlabel("Gender (M: Male, F: Female)", fontsize=11, labelpad=10)
+        ax.set_ylabel("Student Count", fontsize=11, labelpad=10)
 
     elif chart_type == "nationality":
-        ax = sb.countplot(x='NationalITy', hue='Class', data=df, hue_order=hue_order, palette=palette)
-        plt.title("Performance Class Distribution by Nationality", fontsize=14, fontweight="bold", pad=15)
-        plt.xlabel("Nationality", fontsize=11, labelpad=10)
-        plt.ylabel("Student Count", fontsize=11, labelpad=10)
-        plt.xticks(rotation=45, ha='right')
+        sb.countplot(x='NationalITy', hue='Class', data=df, hue_order=hue_order, palette=palette, ax=ax)
+        ax.set_title("Performance Class Distribution by Nationality", fontsize=14, fontweight="bold", pad=15)
+        ax.set_xlabel("Nationality", fontsize=11, labelpad=10)
+        ax.set_ylabel("Student Count", fontsize=11, labelpad=10)
+        ax.tick_params(axis='x', rotation=45)
 
     elif chart_type == "grade":
         order = ['G-02', 'G-04', 'G-05', 'G-06', 'G-07', 'G-08', 'G-09', 'G-10', 'G-11', 'G-12']
         existing_grades = [g for g in order if g in df['GradeID'].values]
-        ax = sb.countplot(x='GradeID', hue='Class', data=df, order=existing_grades, hue_order=hue_order, palette=palette)
-        plt.title("Performance Class Distribution by Grade Level", fontsize=14, fontweight="bold", pad=15)
-        plt.xlabel("Grade Level", fontsize=11, labelpad=10)
-        plt.ylabel("Student Count", fontsize=11, labelpad=10)
+        sb.countplot(x='GradeID', hue='Class', data=df, order=existing_grades, hue_order=hue_order, palette=palette, ax=ax)
+        ax.set_title("Performance Class Distribution by Grade Level", fontsize=14, fontweight="bold", pad=15)
+        ax.set_xlabel("Grade Level", fontsize=11, labelpad=10)
+        ax.set_ylabel("Student Count", fontsize=11, labelpad=10)
 
     elif chart_type == "section":
-        ax = sb.countplot(x='SectionID', hue='Class', data=df, hue_order=hue_order, palette=palette)
-        plt.title("Performance Class Distribution by Section ID", fontsize=14, fontweight="bold", pad=15)
-        plt.xlabel("Section (Classroom Group)", fontsize=11, labelpad=10)
-        plt.ylabel("Student Count", fontsize=11, labelpad=10)
+        sb.countplot(x='SectionID', hue='Class', data=df, hue_order=hue_order, palette=palette, ax=ax)
+        ax.set_title("Performance Class Distribution by Section ID", fontsize=14, fontweight="bold", pad=15)
+        ax.set_xlabel("Section (Classroom Group)", fontsize=11, labelpad=10)
+        ax.set_ylabel("Student Count", fontsize=11, labelpad=10)
 
     elif chart_type == "topic":
-        ax = sb.countplot(x='Topic', hue='Class', data=df, hue_order=hue_order, palette=palette)
-        plt.title("Performance Class Distribution by Course Subject Topic", fontsize=14, fontweight="bold", pad=15)
-        plt.xlabel("Course Topic", fontsize=11, labelpad=10)
-        plt.ylabel("Student Count", fontsize=11, labelpad=10)
-        plt.xticks(rotation=45, ha='right')
+        sb.countplot(x='Topic', hue='Class', data=df, hue_order=hue_order, palette=palette, ax=ax)
+        ax.set_title("Performance Class Distribution by Course Subject Topic", fontsize=14, fontweight="bold", pad=15)
+        ax.set_xlabel("Course Topic", fontsize=11, labelpad=10)
+        ax.set_ylabel("Student Count", fontsize=11, labelpad=10)
+        ax.tick_params(axis='x', rotation=45)
 
     elif chart_type == "stage":
-        ax = sb.countplot(x='StageID', hue='Class', data=df, hue_order=hue_order, palette=palette)
-        plt.title("Performance Class Distribution by School Stage", fontsize=14, fontweight="bold", pad=15)
-        plt.xlabel("Educational Stage (Lower Level, Middle School, High School)", fontsize=11, labelpad=10)
-        plt.ylabel("Student Count", fontsize=11, labelpad=10)
+        sb.countplot(x='StageID', hue='Class', data=df, hue_order=hue_order, palette=palette, ax=ax)
+        ax.set_title("Performance Class Distribution by School Stage", fontsize=14, fontweight="bold", pad=15)
+        ax.set_xlabel("Educational Stage (Lower Level, Middle School, High School)", fontsize=11, labelpad=10)
+        ax.set_ylabel("Student Count", fontsize=11, labelpad=10)
 
     elif chart_type == "absent_days":
-        ax = sb.countplot(x='StudentAbsenceDays', hue='Class', data=df, hue_order=hue_order, palette=palette)
-        plt.title("Performance Class Distribution by Absence Days (Under-7 vs Above-7)", fontsize=14, fontweight="bold", pad=15)
-        plt.xlabel("Absence Days Band", fontsize=11, labelpad=10)
-        plt.ylabel("Student Count", fontsize=11, labelpad=10)
+        sb.countplot(x='StudentAbsenceDays', hue='Class', data=df, hue_order=hue_order, palette=palette, ax=ax)
+        ax.set_title("Performance Class Distribution by Absence Days (Under-7 vs Above-7)", fontsize=14, fontweight="bold", pad=15)
+        ax.set_xlabel("Absence Days Band", fontsize=11, labelpad=10)
+        ax.set_ylabel("Student Count", fontsize=11, labelpad=10)
 
     elif chart_type == "correlation":
         numeric_cols = ['raisedhands', 'VisITedResources', 'AnnouncementsView', 'Discussion']
         corr = df[numeric_cols].corr()
-        ax = sb.heatmap(corr, annot=True, cmap="coolwarm", fmt=".2f", vmin=-1, vmax=1)
-        plt.title("Engagement Features Correlation Matrix", fontsize=14, fontweight="bold", pad=15)
+        sb.heatmap(corr, annot=True, cmap="coolwarm", fmt=".2f", vmin=-1, vmax=1, ax=ax)
+        ax.set_title("Engagement Features Correlation Matrix", fontsize=14, fontweight="bold", pad=15)
 
     else:
-        ax = sb.countplot(x='Class', data=df, order=['L', 'M', 'H'], palette=palette)
-        plt.title("Student Marks Class Distribution", fontsize=14, fontweight="bold", pad=15)
+        sb.countplot(x='Class', data=df, order=['L', 'M', 'H'], palette=palette, ax=ax)
+        ax.set_title("Student Marks Class Distribution", fontsize=14, fontweight="bold", pad=15)
 
-    plt.tight_layout()
+    fig.tight_layout()
     buffer = io.BytesIO()
-    plt.savefig(buffer, format='png', bbox_inches='tight')
-    plt.close('all')
+    fig.savefig(buffer, format='png', bbox_inches='tight')
+    plt.close(fig)  # Close specific figure to free memory cleanly
     buffer.seek(0)
     encoded = base64.b64encode(buffer.read()).decode('utf-8')
     return f"data:image/png;base64,{encoded}"

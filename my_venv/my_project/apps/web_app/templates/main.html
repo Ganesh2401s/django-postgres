@@ -40,7 +40,7 @@
             </a>
           </div>
 
-          <!-- Nav Items -->
+          <!-- Desktop Nav Items -->
           <nav class="hidden md:flex items-center gap-1">
             <a href="/" class="px-3.5 py-2 rounded-lg text-sm font-medium transition-all {% if active_tab == 'dashboard' %}bg-indigo-600/15 text-indigo-400 border border-indigo-500/30 font-semibold{% else %}text-slate-300 hover:text-white hover:bg-slate-800/60{% endif %}">
               Dashboard
@@ -59,9 +59,9 @@
             </a>
           </nav>
 
-          <!-- Right Action CTA -->
+          <!-- Right Action CTA & Mobile Menu Button -->
           <div class="flex items-center gap-3">
-            <a href="/predict/" class="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold bg-gradient-to-r from-indigo-500 to-indigo-600 hover:from-indigo-600 hover:to-indigo-700 text-white shadow-lg shadow-indigo-500/20 hover:shadow-indigo-500/35 transition-all">
+            <a href="/predict/" class="hidden sm:inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold bg-gradient-to-r from-indigo-500 to-indigo-600 hover:from-indigo-600 hover:to-indigo-700 text-white shadow-lg shadow-indigo-500/20 hover:shadow-indigo-500/35 transition-all">
               <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
               </svg>
@@ -70,8 +70,33 @@
             <a href="/admin" class="px-3 py-2 text-xs font-medium text-slate-400 hover:text-slate-200 border border-slate-700/60 rounded-lg hover:bg-slate-800/50 transition-colors">
               Admin
             </a>
+            <!-- Mobile Menu Toggle Button -->
+            <button type="button" onclick="document.getElementById('mobile-menu').classList.toggle('hidden')" class="md:hidden p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 focus:outline-none">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16m-7 6h7"/>
+              </svg>
+            </button>
           </div>
         </div>
+      </div>
+
+      <!-- Mobile Dropdown Menu -->
+      <div id="mobile-menu" class="hidden md:hidden border-t border-slate-800 bg-slate-900/95 px-4 pt-2 pb-4 space-y-1.5 shadow-xl">
+        <a href="/" class="block px-3 py-2 rounded-lg text-sm font-medium {% if active_tab == 'dashboard' %}bg-indigo-600/20 text-indigo-400 font-bold{% else %}text-slate-300 hover:bg-slate-800{% endif %}">
+          📊 Dashboard
+        </a>
+        <a href="/predict/" class="block px-3 py-2 rounded-lg text-sm font-medium {% if active_tab == 'predict' %}bg-indigo-600/20 text-indigo-400 font-bold{% else %}text-slate-300 hover:bg-slate-800{% endif %}">
+          ⚡ Predict Performance
+        </a>
+        <a href="/analysis/" class="block px-3 py-2 rounded-lg text-sm font-medium {% if active_tab == 'analysis' %}bg-indigo-600/20 text-indigo-400 font-bold{% else %}text-slate-300 hover:bg-slate-800{% endif %}">
+          📈 Visualizations (EDA)
+        </a>
+        <a href="/models/" class="block px-3 py-2 rounded-lg text-sm font-medium {% if active_tab == 'models' %}bg-indigo-600/20 text-indigo-400 font-bold{% else %}text-slate-300 hover:bg-slate-800{% endif %}">
+          🏆 Models Benchmark
+        </a>
+        <a href="/dataset/" class="block px-3 py-2 rounded-lg text-sm font-medium {% if active_tab == 'dataset' %}bg-indigo-600/20 text-indigo-400 font-bold{% else %}text-slate-300 hover:bg-slate-800{% endif %}">
+          🗄️ Dataset
+        </a>
       </div>
     </header>
 

@@ -1,3 +1,4 @@
+import json
 from django.shortcuts import render
 from django.http import HttpResponse, JsonResponse
 from django.views.decorators.csrf import csrf_exempt
@@ -9,7 +10,6 @@ from .ml_engine import (
     generate_eda_chart,
     load_dataset
 )
-import json
 
 def dashboard_view(request):
     """Executive overview dashboard showing dataset metrics and ML model status."""
@@ -25,7 +25,6 @@ def dashboard_view(request):
             }
             for k, v in models_data["models"].items()
         ]
-        # Sort by accuracy descending
         model_summaries.sort(key=lambda x: x["accuracy"], reverse=True)
         top_model = model_summaries[0] if model_summaries else None
     except Exception as e:
@@ -42,7 +41,7 @@ def dashboard_view(request):
     return render(request, "dashboard.html", context)
 
 def home_page(request):
-    """Redirect or render dashboard view as the main home view."""
+    """Render dashboard view as the home view."""
     return dashboard_view(request)
 
 def predict_view(request):
@@ -50,7 +49,7 @@ def predict_view(request):
     result = None
     error = None
     
-    # Form defaults
+    # Defaults
     form_data = {
         "raised_hands": 50,
         "visited_resources": 60,
@@ -60,10 +59,15 @@ def predict_view(request):
 
     if request.method == "POST":
         try:
-            raised_hands = int(request.POST.get("raised_hands", 50))
-            visited_resources = int(request.POST.get("visited_resources", 60))
-            discussions = int(request.POST.get("discussions", 30))
-            absence_days = request.POST.get("absence_days", "Under-7")
+            raw_raised = request.POST.get("raised_hands", "50")
+            raw_resources = request.POST.get("visited_resources", "60")
+            raw_discussions = request.POST.get("discussions", "30")
+            raw_absence = request.POST.get("absence_days", "Under-7")
+
+            raised_hands = max(0, min(100, int(raw_raised)))
+            visited_resources = max(0, min(100, int(raw_resources)))
+            discussions = max(0, min(100, int(raw_discussions)))
+            absence_days = "Above-7" if "above" in str(raw_absence).lower() else "Under-7"
 
             form_data = {
                 "raised_hands": raised_hands,
@@ -158,22 +162,22 @@ def dataset_view(request):
     try:
         df = load_dataset()
         # Filtering
-        stage_filter = request.GET.get("stage", "")
-        topic_filter = request.GET.get("topic", "")
-        class_filter = request.GET.get("class", "")
+        stage_filter = request.GET.get("stage", "").strip()
+        topic_filter = request.GET.get("topic", "").strip()
+        class_filter = request.GET.get("class", "").strip()
 
-        if stage_filter:
+        if stage_filter and "StageID" in df.columns:
             df = df[df["StageID"] == stage_filter]
-        if topic_filter:
+        if topic_filter and "Topic" in df.columns:
             df = df[df["Topic"] == topic_filter]
-        if class_filter:
+        if class_filter and "Class" in df.columns:
             df = df[df["Class"] == class_filter]
 
         total_matching = len(df)
         records = df.head(100).to_dict(orient="records")
         all_df = load_dataset()
-        stages = sorted(all_df["StageID"].unique().tolist())
-        topics = sorted(all_df["Topic"].unique().tolist())
+        stages = sorted([str(s) for s in all_df["StageID"].dropna().unique().tolist()]) if "StageID" in all_df.columns else []
+        topics = sorted([str(t) for t in all_df["Topic"].dropna().unique().tolist()]) if "Topic" in all_df.columns else []
     except Exception as e:
         records = []
         stages = []
@@ -193,8 +197,12 @@ def dataset_view(request):
     return render(request, "dataset.html", context)
 
 def student_page(request):
-    """Database backed student records."""
-    students = Student.objects.all().values()
+    """Database backed student records with graceful error handling."""
+    try:
+        students = list(Student.objects.all().values())
+    except Exception:
+        students = []
+
     context = {
         "students": students,
         "active_tab": "student"
@@ -203,8 +211,11 @@ def student_page(request):
 
 def student_api(request): 
     """Returns database students as JSON."""
-    students = Student.objects.all().values()
-    return HttpResponse(json.dumps(list(students)), content_type='application/json')
+    try:
+        students = list(Student.objects.all().values())
+    except Exception:
+        students = []
+    return HttpResponse(json.dumps(students), content_type='application/json')
 
 @csrf_exempt
 def api_predict(request):
@@ -213,15 +224,15 @@ def api_predict(request):
         return JsonResponse({"error": "Only POST requests are allowed."}, status=405)
 
     try:
-        if request.content_type == "application/json":
+        if request.content_type == "application/json" and request.body:
             data = json.loads(request.body.decode('utf-8'))
         else:
             data = request.POST
 
-        raised_hands = int(data.get("raised_hands", 0))
-        visited_resources = int(data.get("visited_resources", 0))
-        discussions = int(data.get("discussions", 0))
-        absence_days = data.get("absence_days", "Under-7")
+        raised_hands = max(0, min(100, int(data.get("raised_hands", 0))))
+        visited_resources = max(0, min(100, int(data.get("visited_resources", 0))))
+        discussions = max(0, min(100, int(data.get("discussions", 0))))
+        absence_days = "Above-7" if "above" in str(data.get("absence_days", "Under-7")).lower() else "Under-7"
 
         prediction = predict_single_student(
             raised_hands=raised_hands,
