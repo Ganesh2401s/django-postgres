@@ -1,0 +1,93 @@
+{% extends 'main.html' %}
+
+{% block title %}Exploratory Data Analysis (EDA) - EduPredict ML{% endblock %}
+
+{% block content %}
+<div class="space-y-8">
+  <!-- Header -->
+  <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+    <div>
+      <h1 class="text-2xl sm:text-3xl font-extrabold text-white">Exploratory Visualizations Studio</h1>
+      <p class="text-sm text-slate-400">All 9 core academic distribution graphs & correlation matrix from the ML project</p>
+    </div>
+    <span class="px-3 py-1 text-xs font-semibold rounded-full bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
+      Seaborn & Matplotlib Engine
+    </span>
+  </div>
+
+  <!-- Chart Selection Tabs -->
+  <div class="p-2 rounded-2xl bg-slate-800/60 border border-slate-700/60 overflow-x-auto flex gap-1.5 scrollbar-thin">
+    {% for c in chart_types %}
+    <a href="?chart={{ c.id }}" 
+      class="px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1.5
+      {% if selected_chart == c.id %}
+        bg-indigo-600 text-white shadow-md shadow-indigo-600/30
+      {% else %}
+        text-slate-300 hover:text-white hover:bg-slate-700/50
+      {% endif %}">
+      <span>{{ c.name }}</span>
+    </a>
+    {% endfor %}
+  </div>
+
+  <!-- Active Chart Display Area -->
+  <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+    <!-- Left: Chart Card (8 Cols) -->
+    <div class="lg:col-span-8 p-6 rounded-2xl bg-slate-800/60 border border-slate-700/60 shadow-xl space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-700/60 pb-3">
+        <div>
+          <h2 class="text-base font-bold text-white">{{ current_chart.name }}</h2>
+          <p class="text-xs text-slate-400">{{ current_chart.desc }}</p>
+        </div>
+        <a href="?chart={{ selected_chart }}" class="p-1.5 rounded-lg bg-slate-700/60 text-slate-300 hover:text-white hover:bg-slate-700 transition-colors" title="Reload Chart">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+          </svg>
+        </a>
+      </div>
+
+      {% if error %}
+      <div class="p-6 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-400 text-sm">
+        {{ error }}
+      </div>
+      {% elif chart_uri %}
+      <div class="rounded-xl overflow-hidden bg-white/5 border border-slate-700/40 p-2 flex justify-center items-center">
+        <img src="{{ chart_uri }}" alt="{{ current_chart.name }}" class="w-full h-auto rounded-lg shadow-inner max-h-[500px] object-contain">
+      </div>
+      {% endif %}
+
+      <div class="flex items-center justify-between text-[11px] text-slate-400 pt-2">
+        <div class="flex items-center gap-3">
+          <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> High (H)</span>
+          <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span> Medium (M)</span>
+          <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span> Low (L)</span>
+        </div>
+        <span>High-resolution export</span>
+      </div>
+    </div>
+
+    <!-- Right: Insights & Quick Switcher (4 Cols) -->
+    <div class="lg:col-span-4 space-y-5">
+      <div class="p-6 rounded-2xl bg-slate-800/60 border border-slate-700/60 space-y-4">
+        <h3 class="text-sm font-bold uppercase tracking-wider text-slate-200">Analysis Directory</h3>
+        <div class="space-y-1.5">
+          {% for c in chart_types %}
+          <a href="?chart={{ c.id }}" class="block p-2.5 rounded-xl text-xs transition-colors {% if selected_chart == c.id %}bg-indigo-500/15 border border-indigo-500/30 text-indigo-300 font-semibold{% else %}text-slate-400 hover:text-slate-200 hover:bg-slate-700/40{% endif %}">
+            <span class="font-medium">{{ c.name }}</span>
+          </a>
+          {% endfor %}
+        </div>
+      </div>
+
+      <!-- Quick Action CTA -->
+      <div class="p-5 rounded-2xl bg-gradient-to-br from-indigo-900/30 to-slate-900 border border-indigo-500/20 space-y-3">
+        <h4 class="text-xs font-bold uppercase tracking-wider text-indigo-300">Ready to test student data?</h4>
+        <p class="text-xs text-slate-300">Enter custom engagement numbers into our multi-model classifier.</p>
+        <a href="/predict/" class="inline-flex items-center justify-center w-full py-2 px-3 rounded-lg text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white transition-colors">
+          Go to Predictor &rarr;
+        </a>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,13 @@
+__pycache__
+*.pyc
+*.pyo
+*.pyd
+.Python
+env/
+venv/
+my_venv/
+.env
+.git
+.gitignore
+.vscode
+staticfiles/

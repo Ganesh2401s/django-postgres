@@ -1,29 +1,29 @@
 """
 URL configuration for my_project project.
-
-The `urlpatterns` list routes URLs to views. For more information please see:
-    https://docs.djangoproject.com/en/6.0/topics/http/urls/
-Examples:
-Function views
-    1. Add an import:  from my_app import views
-    2. Add a URL to urlpatterns:  path('', views.home, name='home')
-Class-based views
-    1. Add an import:  from other_app.views import Home
-    2. Add a URL to urlpatterns:  path('', Home.as_view(), name='home')
-Including another URLconf
-    1. Import the include() function: from django.urls import include, path
-    2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
 """
+from django.conf import settings
 from django.contrib import admin
 from django.urls import path, include
 from apps.web_app import views
 
 urlpatterns = [
     path('admin/', admin.site.urls),
-    path('', views.home_page, name="Home Page"),
+    path('', views.dashboard_view, name="Dashboard"),
+    path('predict/', views.predict_view, name="Predict Performance"),
+    path('analysis/', views.analysis_view, name="Visualizations & EDA"),
+    path('models/', views.models_view, name="Model Benchmarks"),
+    path('dataset/', views.dataset_view, name="Dataset Explorer"),
     path('student/', views.student_page, name="Student Page"),
-    path("api/student", views.student_api, name="Student api"),
-    path("__reload__/", include("django_browser_reload.urls")),
+    
+    # REST API endpoints
+    path('api/predict/', views.api_predict, name="API Predict"),
+    path('api/models/', views.api_models, name="API Models"),
+    path('api/student/', views.student_api, name="Student API"),
 ]
 
-# python manage.py tailwind start/build
+# Enable live reload in development mode only
+if settings.DEBUG:
+    try:
+        urlpatterns.append(path('__reload__/', include('django_browser_reload.urls')))
+    except Exception:
+        pass

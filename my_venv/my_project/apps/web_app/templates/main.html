@@ -1,29 +1,92 @@
 {% load static tailwind_tags %}
 <!DOCTYPE html>
-<html>
+<html lang="en" class="h-full">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta http-equiv="X-UA-Compatible" content="ie=edge" />
-    {% tailwind_css %}
-    <title>
-      {% block title %}
-
-      {% endblock %}
-    </title>
+    <title>{% block title %}EduPredict ML - Student Performance Analytics{% endblock %}</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+      body {
+        font-family: 'Plus Jakarta Sans', sans-serif;
+      }
+      .glass-card {
+        background: rgba(255, 255, 255, 0.9);
+        backdrop-filter: blur(12px);
+      }
+    </style>
   </head>
-  <body>
-    <div class="flex flex-col bg-blue-100  min-h-screen justify-center items-center relative">
-      <nav class="w-[95%] mx-auto flex justify-between absolute top-5">
-        <a href="/" class="ring hover:shadow-md hover:scale-[102%] transition-all duration-300 px-5 py-3 font-bold">Django+Postgres</a>
-        <div class="flex gap-5">
-          <a href="/admin" class="ring hover:shadow-md hover:scale-[102%] transition-all duration-300 px-5 py-3 font-bold">Go to Admin Page</a>
-          <a href="/student" class="ring hover:shadow-md hover:scale-[102%] transition-all duration-300 px-5 py-3 font-bold">Go to student page</a>
-        </div>
-      </nav>
-      {% block content %}
+  <body class="bg-slate-900 text-slate-100 min-h-full flex flex-col antialiased selection:bg-indigo-500 selection:text-white">
+    <!-- Top Navigation Bar -->
+    <header class="sticky top-0 z-50 border-b border-slate-800 bg-slate-900/80 backdrop-blur-md">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="flex items-center justify-between h-16">
+          <!-- Logo & Brand -->
+          <div class="flex items-center gap-3">
+            <a href="/" class="flex items-center gap-3 group">
+              <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-indigo-600 via-indigo-500 to-cyan-400 flex items-center justify-center shadow-lg shadow-indigo-500/25 group-hover:scale-105 transition-transform duration-200">
+                <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/>
+                </svg>
+              </div>
+              <div>
+                <span class="text-lg font-bold bg-gradient-to-r from-white via-slate-100 to-indigo-200 bg-clip-text text-transparent">EduPredict ML</span>
+                <span class="hidden sm:inline-block ml-2 px-2 py-0.5 text-xs font-semibold uppercase tracking-wider bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 rounded-full">AI Studio</span>
+              </div>
+            </a>
+          </div>
 
+          <!-- Nav Items -->
+          <nav class="hidden md:flex items-center gap-1">
+            <a href="/" class="px-3.5 py-2 rounded-lg text-sm font-medium transition-all {% if active_tab == 'dashboard' %}bg-indigo-600/15 text-indigo-400 border border-indigo-500/30 font-semibold{% else %}text-slate-300 hover:text-white hover:bg-slate-800/60{% endif %}">
+              Dashboard
+            </a>
+            <a href="/predict/" class="px-3.5 py-2 rounded-lg text-sm font-medium transition-all {% if active_tab == 'predict' %}bg-indigo-600/15 text-indigo-400 border border-indigo-500/30 font-semibold{% else %}text-slate-300 hover:text-white hover:bg-slate-800/60{% endif %}">
+              Predict Performance
+            </a>
+            <a href="/analysis/" class="px-3.5 py-2 rounded-lg text-sm font-medium transition-all {% if active_tab == 'analysis' %}bg-indigo-600/15 text-indigo-400 border border-indigo-500/30 font-semibold{% else %}text-slate-300 hover:text-white hover:bg-slate-800/60{% endif %}">
+              Visualizations (EDA)
+            </a>
+            <a href="/models/" class="px-3.5 py-2 rounded-lg text-sm font-medium transition-all {% if active_tab == 'models' %}bg-indigo-600/15 text-indigo-400 border border-indigo-500/30 font-semibold{% else %}text-slate-300 hover:text-white hover:bg-slate-800/60{% endif %}">
+              Models Benchmark
+            </a>
+            <a href="/dataset/" class="px-3.5 py-2 rounded-lg text-sm font-medium transition-all {% if active_tab == 'dataset' %}bg-indigo-600/15 text-indigo-400 border border-indigo-500/30 font-semibold{% else %}text-slate-300 hover:text-white hover:bg-slate-800/60{% endif %}">
+              Dataset
+            </a>
+          </nav>
+
+          <!-- Right Action CTA -->
+          <div class="flex items-center gap-3">
+            <a href="/predict/" class="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold bg-gradient-to-r from-indigo-500 to-indigo-600 hover:from-indigo-600 hover:to-indigo-700 text-white shadow-lg shadow-indigo-500/20 hover:shadow-indigo-500/35 transition-all">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+              </svg>
+              <span>Run Predictor</span>
+            </a>
+            <a href="/admin" class="px-3 py-2 text-xs font-medium text-slate-400 hover:text-slate-200 border border-slate-700/60 rounded-lg hover:bg-slate-800/50 transition-colors">
+              Admin
+            </a>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Content Area -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      {% block content %}
       {% endblock %}
-    </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="border-t border-slate-800 bg-slate-950/60 py-6 mt-12 text-center text-xs text-slate-500">
+      <div class="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-3">
+        <p>EduPredict ML Studio &bull; Built with Django & Scikit-Learn</p>
+        <p class="text-slate-400">Classifiers: Decision Tree &bull; Random Forest &bull; Perceptron &bull; Logistic Regression &bull; MLP Neural Network</p>
+      </div>
+    </footer>
   </body>
 </html>
