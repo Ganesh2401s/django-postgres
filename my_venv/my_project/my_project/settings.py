@@ -3,6 +3,7 @@ Django settings for my_project project.
 """
 import os
 import shutil
+import urllib.parse
 from pathlib import Path
 from dotenv import load_dotenv
 
@@ -35,6 +36,9 @@ else:
         'http://127.0.0.1:8000',
     ]
 
+# Detect if running on Vercel (Vercel sets the VERCEL env var automatically)
+ON_VERCEL = bool(os.getenv('VERCEL'))
+
 # Application definition
 INSTALLED_APPS = [
     'django.contrib.admin',
@@ -44,18 +48,18 @@ INSTALLED_APPS = [
     'django.contrib.messages',
     'django.contrib.staticfiles',
     'apps.web_app.apps.WebAppConfig',
-    'tailwind',
-    'theme',
 ]
 
-if DEBUG:
+# tailwind and theme require NPM at runtime — only load in local development
+if not ON_VERCEL:
+    INSTALLED_APPS += ['tailwind', 'theme']
+    TAILWIND_APP_NAME = 'theme'
+    INTERNAL_IPS = ['127.0.0.1']
+    # Cross-platform NPM path resolution
+    NPM_BIN_PATH = shutil.which("npm") or shutil.which("npm.cmd") or r"C:\Program Files\nodejs\npm.cmd"
+
+if DEBUG and not ON_VERCEL:
     INSTALLED_APPS.append('django_browser_reload')
-
-TAILWIND_APP_NAME = 'theme'
-INTERNAL_IPS = ['127.0.0.1']
-
-# Cross-platform NPM path resolution
-NPM_BIN_PATH = shutil.which("npm") or shutil.which("npm.cmd") or r"C:\Program Files\nodejs\npm.cmd"
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
@@ -68,7 +72,7 @@ MIDDLEWARE = [
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
 
-if DEBUG:
+if DEBUG and not ON_VERCEL:
     MIDDLEWARE.append('django_browser_reload.middleware.BrowserReloadMiddleware')
 
 ROOT_URLCONF = 'my_project.urls'
@@ -91,13 +95,29 @@ TEMPLATES = [
 WSGI_APPLICATION = 'my_project.wsgi.application'
 
 # Database configuration
-# Connects to PostgreSQL (Neon Cloud / Supabase / AWS / Local) with fallback support
-db_name = os.getenv('PGDATABASE')
-if db_name:
+# Supports DATABASE_URL (Vercel Postgres / Neon recommended pattern) or individual PG* vars
+_database_url = os.getenv('DATABASE_URL')
+_pg_database = os.getenv('PGDATABASE')
+
+if _database_url:
+    # Parse DATABASE_URL as recommended in vercel-django.md
+    _url = urllib.parse.urlparse(_database_url)
     DATABASES = {
         'default': {
             'ENGINE': 'django.db.backends.postgresql',
-            'NAME': os.getenv('PGDATABASE'),
+            'NAME': _url.path.lstrip('/'),
+            'USER': _url.username,
+            'PASSWORD': _url.password,
+            'HOST': _url.hostname,
+            'PORT': _url.port or 5432,
+        }
+    }
+elif _pg_database:
+    # Fallback: individual PG* environment variables (existing Neon setup)
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.postgresql',
+            'NAME': _pg_database,
             'USER': os.getenv('PGUSER'),
             'PASSWORD': os.getenv('PGPASSWORD'),
             'HOST': os.getenv('PGHOST'),
@@ -108,7 +128,7 @@ if db_name:
         }
     }
 else:
-    # Fallback to SQLite if no PostgreSQL environment is provided
+    # Local fallback to SQLite
     DATABASES = {
         'default': {
             'ENGINE': 'django.db.backends.sqlite3',
@@ -145,3 +165,16 @@ STORAGES = {
 }
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
+# Production security settings — auto-enabled on Vercel (HTTPS only)
+if ON_VERCEL:
+    SECURE_SSL_REDIRECT = True
+    SECURE_HSTS_SECONDS = 31536000          # 1 year
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+    SECURE_HSTS_PRELOAD = True
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SECURE_BROWSER_XSS_FILTER = True
+    SECURE_CONTENT_TYPE_NOSNIFF = True
+    # Vercel sits behind a proxy — trust the X-Forwarded-Proto header
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')

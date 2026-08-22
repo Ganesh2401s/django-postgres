@@ -7,6 +7,15 @@ import sys
 def main():
     """Run administrative tasks."""
     os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'my_project.settings')
+
+    # Load local env vars - .env.local (from `vercel pull`) takes precedence over .env
+    try:
+        from dotenv import load_dotenv
+        load_dotenv('.env.local', override=True)
+        load_dotenv('.env')
+    except ImportError:
+        pass
+
     try:
         from django.core.management import execute_from_command_line
     except ImportError as exc:

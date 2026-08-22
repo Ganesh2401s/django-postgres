@@ -1,0 +1,29 @@
+# Exclude local virtual environment — Vercel installs from requirements.txt
+my_venv/
+.venv/
+venv/
+env/
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Node / Tailwind build artifacts (not needed on Vercel)
+node_modules/
+theme/static_src/node_modules/
+
+# Pre-collected statics (Vercel runs collectstatic automatically)
+staticfiles/
+
+# Dev / editor files
+.vscode/
+.git/
+*.md
+Dockerfile
+.dockerignore
+
+# Local env files (secrets must be set as Vercel env vars)
+.env
+.env.local

@@ -21,8 +21,8 @@ urlpatterns = [
     path('api/student/', views.student_api, name="Student API"),
 ]
 
-# Enable live reload in development mode only
-if settings.DEBUG:
+# Enable live reload in local development mode only (not on Vercel)
+if settings.DEBUG and not getattr(settings, 'ON_VERCEL', False):
     try:
         urlpatterns.append(path('__reload__/', include('django_browser_reload.urls')))
     except Exception:

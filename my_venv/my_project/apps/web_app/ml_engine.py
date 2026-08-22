@@ -20,8 +20,8 @@ from sklearn.metrics import classification_report, accuracy_score
 
 warnings.filterwarnings('ignore')
 
-# Thread lock for model training / caching safety
-_LOCK = threading.Lock()
+# Re-entrant thread lock for model training / caching safety
+_LOCK = threading.RLock()
 _MODELS_CACHE = None
 _DATASET_CACHE = None
 
@@ -202,8 +202,8 @@ def train_models(force_retrain=False):
         pred_lr = model_lr.predict(feats_test)
         acc_lr = accuracy_score(lbls_test, pred_lr)
 
-        # 5. MLP Neural Network
-        model_nn = MLPClassifier(activation="logistic", max_iter=1000, random_state=42)
+        # 5. MLP Neural Network (Optimized iteration count for responsive web server performance)
+        model_nn = MLPClassifier(hidden_layer_sizes=(32,), activation="logistic", max_iter=150, random_state=42)
         model_nn.fit(feats_train, lbls_train)
         pred_nn = model_nn.predict(feats_test)
         acc_nn = accuracy_score(lbls_test, pred_nn)
